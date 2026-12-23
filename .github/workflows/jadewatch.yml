@@ -1,0 +1,61 @@
+name: JadeWatch Cloud Monitor
+
+on:
+  schedule:
+    # 每 5 分钟自动抓取一次火脉报价（免费公开仓库不限时长）
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      send_test_push:
+        description: '立即抓取最新行情并发送一条 Bark 测试推送到 iPhone'
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: jadewatch-cloud-poll
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Restore previous quote history and alert state
+        uses: actions/cache/restore@v4
+        with:
+          path: data/cloud_state.json
+          key: jadewatch-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            jadewatch-state-
+
+      - name: Run JadeWatch check
+        env:
+          BARK_KEY: ${{ secrets.BARK_KEY }}
+          BARK_SERVER: ${{ secrets.BARK_SERVER }}
+          CSQAQ_TOKEN: ${{ secrets.CSQAQ_TOKEN }}
+          JADE_CONFIG_JSON: ${{ secrets.JADE_CONFIG_JSON }}
+          PYTHONUTF8: '1'
+        run: |
+          if [ "${{ inputs.send_test_push }}" = "true" ]; then
+            python3 cloud_check.py --test
+          else
+            python3 cloud_check.py
+          fi
+
+      - name: Save quote history and alert state
+        if: always() && hashFiles('data/cloud_state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/cloud_state.json
+          key: jadewatch-state-${{ github.run_id }}-${{ github.run_attempt }}
