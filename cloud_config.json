@@ -1,0 +1,60 @@
+{
+  "_note": "JadeWatch 云端监控配置。金额单位为人民币元，费率单位为百分数。若使用公开 GitHub 仓库且不想公开个人目标价，可将同样结构的 JSON 填入 GitHub Secret JADE_CONFIG_JSON 以覆盖此文件。",
+  "source": "fire",
+  "primary": "yyyp",
+  "cashout": true,
+  "batch": 3,
+  "danger_yuan": 368.0,
+  "exit_net_yuan": 378.0,
+  "sell_net_yuan": 398.0,
+  "min_gap_yuan": 20.0,
+  "padding_yuan": 3.0,
+  "ttl_minutes": 20,
+  "unavailable": 0,
+  "foundation": 0,
+  "limit": 10,
+  "alert_cooldown_minutes": 60,
+  "risk_cooldown_minutes": 240,
+  "quiet_hours": "",
+  "timezone_offset_hours": 9,
+  "notify_on_unlock": true,
+  "notify_on_fetch_error": true,
+  "fees": {
+    "yyyp": {
+      "sell_pct": 1.0,
+      "buy_pct": 0.0,
+      "withdraw_pct": 1.0,
+      "min_yuan": 2.0,
+      "extra_pct": 0.0,
+      "round_yuan": true,
+      "confirmed": true
+    },
+    "buff": {
+      "sell_pct": 1.5,
+      "buy_pct": 0.0,
+      "withdraw_pct": 1.0,
+      "min_yuan": 2.0,
+      "extra_pct": 0.0,
+      "round_yuan": true,
+      "confirmed": true
+    },
+    "c5": {
+      "sell_pct": 1.0,
+      "buy_pct": 0.0,
+      "withdraw_pct": 1.0,
+      "min_yuan": 1.0,
+      "extra_pct": 0.0,
+      "round_yuan": true,
+      "confirmed": true
+    },
+    "eco": {
+      "sell_pct": 0.0,
+      "buy_pct": 0.0,
+      "withdraw_pct": 1.0,
+      "min_yuan": 0.2,
+      "extra_pct": 0.0,
+      "round_yuan": true,
+      "confirmed": true
+    }
+  }
+}

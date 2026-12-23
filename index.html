@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>璞玉 · 国内行情</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap head">
+<div class="brand"><svg width="34" height="36" viewBox="0 0 36 38" aria-hidden="true"><path fill="#9ae1cc" d="M1 13 10 2h16l9 11-17 23z"/><path fill="#43ab92" d="M1 13h10l7 23zm25-11-2 11h11L18 36z"/><path fill="none" stroke="#113934" stroke-width="1.3" d="m10 2 1 11 7 23 6-23 2-11M1 13h34M11 13l7-11 6 11"/></svg>璞玉<span>JadeWatch 3</span></div>
+<nav><button data-go="main" class="on">行情</button><button data-go="split">分平台卖</button><button data-go="book">成交账本</button><button data-go="calc">费用试算</button><button data-go="config">设置</button></nav>
+<span id="conn" class="connect">正在连接本机</span>
+</div></header>
+<main class="wrap">
+<div class="intro"><div><p class="kicker">AUG &nbsp; / &nbsp; CARVED JADE &nbsp; · &nbsp; FACTORY NEW</p><h1>璞玉 <span>普通版 · 崭新出厂</span></h1></div>
+<div class="buttons"><button id="copyReview" class="ghost">复制行情</button><button data-go="intel" class="secondary">消息对照</button><a class="btn ghost" href="https://www.firepulse.com.cn/cs2/5072919861801303120?name=AUG+%7C+%E7%92%9E%E7%8E%89+%28%E5%B4%AD%E6%96%B0%E5%87%BA%E5%8E%82%29" rel="noreferrer" target="_blank">打开火脉 ↗</a><button id="newTrade" class="primary">＋ 登记成交</button></div></div>
+<div class="error" id="offline" hidden></div>
+<section id="main">
+<div id="welcome" class="hint" hidden><div><b>按本人结算页核对四家费率和可售库存</b><br><small>未核对的平台只提供估算，不触发到价提醒。只有手动登记的真实成交才会计入账本。</small></div><button data-go="config" class="secondary">核对设置 →</button></div>
+<div class="stats" id="stats"></div>
+<div id="messageStrip" class="hint" hidden></div>
+<div class="topgrid">
+<article id="signal"></article>
+<article class="chart"><div class="between"><h2 id="charttitle">最近 24 小时</h2><div class="legend"><span>求购</span><span>在售</span></div></div><div id="graph"></div><div id="time" class="tiny"></div></article>
+</div>
+<div id="velocity" class="pulse"></div>
+<article>
+<div class="between"><div><h2>四平台求购比价</h2><p class="muted" id="marketnote"></p></div><div class="buttons"><button class="ghost" id="manualBtn">手动快照</button><button class="ghost" id="refresh">更新行情</button></div></div>
+<div class="scroll"><table class="compare"><thead><tr><th>平台</th><th>最高求购</th><th>最低在售</th><th>价差</th><th>求购 / 在售数</th><th>余额净得</th><th>提现净得</th><th>保本 / 首档报价</th><th>状态和来源时间</th></tr></thead><tbody id="markets"></tbody></table></div>
+<p class="tiny">净得、保本和两档报价均按每把显示。价差达到求购价 5% 时标橙色，提示核实流动性。求购总数无法说明最高价能接几把。所有报价都可能延迟。</p>
+<div class="between"><span id="rankNote" class="muted"></span><button class="secondary" data-go="split">按真实买单分配库存 →</button></div>
+</article>
+<article><div class="between"><h2>预计解锁 · 本机时间</h2><button class="link" data-go="config">校准时间</button></div>
+<div id="unlockList" class="unlock"></div><p class="tiny">这四批在初始持仓内，时间根据你提供的剩余时长估算，到点仍需在 Steam 核实。已卖的数量会从总库存扣除。</p></article>
+<article><div class="between"><h2>提醒记录</h2><button id="test" class="ghost">测试提醒</button></div><div id="alerts"></div></article>
+</section>
+<section id="intel" hidden>
+<article>
+<div class="between"><div><h2>消息与真实买盘</h2><p class="muted">记录对方的说法，观察之后的求购是否同向。不会自动改动买卖规则。</p></div><button class="ghost" data-go="main">返回行情</button></div>
+<form id="noteForm">
+<label>消息摘要或分析结果<textarea id="noteText" rows="3" maxlength="535" required placeholder="示例　偏多｜120｜对方说晚间准备拉升，等待买盘验证"></textarea></label>
+<div class="fields three"><label>消息方向<select id="noteSide"><option>待核</option><option>偏多</option><option>偏空</option></select></label>
+<label>有效时长（分钟）<input type="number" min="5" max="1440" step="1" id="noteTTL" required value="120"></label>
+<div class="splitBtn"><button type="submit" class="primary full">保存在本机并对照</button></div></div>
+<p class="tiny">粘贴「偏多｜120｜摘要」时自动采用行内方向和时长。普通文字按下方选项保存，最多 500 字。只记摘要，避免录入身份和账号信息。</p>
+</form></article>
+<article><h2>对照结果</h2><div id="notes"></div>
+<p class="tiny">按录入时同一来源各家求购价为基准。更新后至少两家且过半可比平台同向变动 1% 才标记方向。同向也不能证明有人确实在操作。切换来源、手动输入或录入时样本不够时只作备忘。最多显示最近 30 条，有效消息优先。结束跟踪不会删除本机记录。</p>
+</article></section>
+<section id="split" hidden>
+<article>
+<div class="between"><div><h2>按实际求购档位分配</h2><p class="muted">填入刚刚在平台上核实过、能接你这批磨损的买单。每行填「单价 数量」，可填多档，空白平台不参与。</p></div>
+<button class="ghost" id="clearSplit" type="button">清空买单</button></div>
+<form id="splitForm">
+<div id="depthFields" class="depth"></div>
+<div class="fields three"><label>本次最多分配（把）<input type="number" min="1" max="72" step="1" required id="depthN" value="3"></label>
+<label>每把净得下限（元）<input type="number" min="0" max="100000" step=".01" required id="depthFloor" value="378"></label>
+<div class="splitBtn"><button type="submit" class="primary full">比较余额和提现两种方案</button></div></div>
+<p id="splitNote" class="tiny"></p></form>
+<div class="well" id="planResult">不会从求购总数推断最高档的可成交数量，不自动下单。</div>
+<p class="tiny">在单把净得不低于下限的条件下，先满足尽量多的数量，再选合计净回款最高的分法。同价时优先减少平台数。每家按本批单独提现一次，提现成本均摊到各把。两套方案二选一，同一把只分配给一家。买单消失时立即重算。</p>
+</article>
+<article><h2>成交后的记录</h2><p>每家平台分开登记。不同价格分笔成交时，按结算明细分摊手续费并填写实际总额，避免重复扣整笔提现费。未到账、已撤回和未成交的部分请分开核对。</p>
+<button class="secondary" data-go="book">查看成交账本 →</button></article>
+</section>
+<section id="book" hidden>
+<div id="bookstats" class="stats"></div>
+<article id="current"></article>
+<article>
+<div class="between"><div><h2>本机成交记录</h2><p class="muted">仅含启动本账本后的实售和买回。挂单和历史回款不计入。</p></div>
+<div class="buttons"><button id="export" class="ghost">导出账本</button><button id="undo" class="ghost">撤销末笔</button></div></div>
+<div class="scroll"><table><thead><tr><th>登记时间</th><th>平台</th><th>操作</th><th>把数</th><th>单价</th><th>净回款 / 支出</th><th>备注</th></tr></thead><tbody id="trades"></tbody></table></div>
+<p class="tiny">历史估算按登记时费率保留，后续改费率不改旧账。撤销只修改这台电脑的账本。</p>
+</article>
+<article><h2>交易保护期</h2><div id="locks"></div><p class="tiny">按本机登记买回的时间估算 7 天。实际可转移时间以 Steam 库存为准。期初四批按日期估算，其他受限数量需手动更新。</p></article>
+</section>
+<section id="calc" hidden>
+<article><h2>出售会员值不值</h2><p class="muted">只按有效期内在这家平台能卖掉的数量计算。不会开通会员或改动账户费率。</p>
+<form class="fields three" id="memberForm">
+<label>候选平台<select id="memberMarket"><option value="c5">C5GAME</option><option value="yyyp">悠悠有品</option><option value="buff">网易 BUFF</option><option value="eco">ECO</option></select></label>
+<label>预计单价（元）<input type="number" id="memberPrice" min=".01" step=".01" max="100000" value="400" required></label>
+<label>仅在此平台预计卖出（把）<input type="number" id="memberN" min="1" step="1" max="72" value="10" required></label>
+<label>普通卖出费（%）<input type="number" id="regularRate" min="0" step=".01" max="30" value="1" required></label>
+<label>优惠卖出费（%）<input type="number" id="memberRate" min="0" step=".01" max="30" value="0.5" required></label>
+<label>会费（元，可留空）<input type="number" id="dues" min="0" step=".01" max="100000" placeholder="填平台实际开通价"></label></form>
+<div id="memberAnswer" class="well"></div>
+<p class="tiny">C5 公开标准为普通 1%、VIP 0.5%、SVIP 0%。退差额以账户条款为准，未到账的退款、抵扣券和其他优惠不预先当作利润。会费试算只看卖出费，分平台报价和提现费另算。</p></article>
+<article><div class="between"><div><h2>同平台卖出再接回</h2><p class="muted">只做情景试算，不修改账本。调整单价和数量，查看四家平台扣费后的差额。</p></div><button class="ghost" id="copyBid">使用当前选中求购价</button></div>
+<form class="fields three" id="calcForm">
+<label>模拟卖出单价（元）<input id="simSell" type="number" value="410" min=".01" step=".01" max="100000"></label>
+<label>模拟买回单价（元）<input id="simBuy" type="number" value="380" min=".01" step=".01" max="100000"></label>
+<label>同数量买回（把）<input id="simN" type="number" value="3" min="1" step="1" max="72"></label>
+</form>
+<div class="scroll"><table><thead><tr><th>平台</th><th>卖出费用</th><th>余额净得</th><th>提现后净得</th><th>含费买回</th><th>本轮差额</th><th>扣除缓冲后</th></tr></thead><tbody id="simRows"></tbody></table></div><p id="simMode" class="tiny"></p>
+</article>
+<article><h2>三条数字怎么用</h2>
+<div class="steps"><div><strong>01　看净求购</strong><p>卖出按最高求购测算。挂售成交价可能更高，未成交时保留为空。卖出费用按每把向上取分估算。</p></div>
+<div><strong>02　算买回上限</strong><p>从实际每把净到账扣除目标差额和安全缓冲，再预留买入费。若价格持续下移，先等下一次报价。</p></div>
+<div><strong>03　分清差额和收益</strong><p>滚仓差额是相同数量卖出再买回后的现金增加。它已包含在净回款里，剩余持仓仍有跌价风险。</p></div></div></article>
+</section>
+<section id="config" hidden>
+<form id="settingsForm">
+<article>
+<h2>行情与提醒</h2>
+<div class="fields three">
+<label>行情来源<select id="source"><option value="fire">火脉公开页 · 无令牌</option><option value="cs">CSQAQ 开放接口</option><option value="manual">手动快照 · 暂停自动采集</option></select></label>
+<label>走势图平台<select id="primary"><option value="yyyp">悠悠有品</option><option value="buff">网易 BUFF</option><option value="c5">C5GAME</option><option value="eco">ECO</option></select></label>
+<label>净求购排序及默认记账方式<select id="cashout"><option value="0">留在各自平台余额</option><option value="1">各平台扣除提现费</option></select></label>
+<label>检查间隔<select id="poll"><option value="60">1 分钟</option><option value="120">2 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="900">15 分钟</option></select></label>
+<label>拒用超过这些分钟的报价<input type="number" min="5" max="60" id="ttl" required></label>
+<label>下方四批以外的受限数（把）<input type="number" min="0" max="72" id="unavailable" placeholder="没有额外受限填 0"></label>
+</div>
+<p class="tiny">四家平台同时监测，勾选已核对的平台均可触发到价提醒。走势图平台只决定图表和报价相同时的优先顺序。每笔登记都可改资金去向。</p>
+<h2>期初库存解锁表</h2><div id="initialFields" class="unlock"></div>
+<p class="tiny">以日本时间 2026 年 12 月 23 日 20:16 为估算起点。日期按电脑本地时区显示，可改为 Steam 给出的实际时间。已解锁的行可保留，程序会自动更新可售数量。额外受限数量不含上表和后续登记的买回。</p>
+<div id="csBox" class="well" hidden><label>CSQAQ ApiToken，仅本次运行有效<input id="token" type="password" autocomplete="off" placeholder="只在本机填写，不用发给任何人"></label>
+<p class="tiny">在 <a target="_blank" rel="noreferrer" href="https://csqaq.com/">CSQAQ</a> 点头像获取令牌并绑定本机出口 IP。只向 api.csqaq.com 发送该令牌，个别平台的实际更新时间可能早于商品更新时间。</p></div>
+<div class="checks"><label><input type="checkbox" id="popup">启用 Windows 桌面弹窗</label><label><input type="checkbox" id="forget">清除当前行情令牌</label></div>
+<details><summary>可选 · 推送到 iPhone（Bark）</summary>
+<p class="tiny">输入 Bark 设备 Key（或直接粘贴 api.day.app 链接）并保存后启用，自动记录在本机 data/bark.key，重启无需重填。触发提醒时会附带四平台实时报价与净得，不含账户密钥、持仓和聊天原文。</p>
+<label>设备 Key 或链接<input id="bark" type="password" autocomplete="off" placeholder="不填则不新开手机推送"></label><label class="tick"><input type="checkbox" id="stopPush">停用手机推送</label></details>
+</article>
+<article><h2>按实际结算页核对费率</h2>
+<p class="muted">输入百分数，例如 1.5 代表 1.5%。卖出费、到账加急费、提现费依次计算。普通到账的加急费填 0。</p>
+<div class="scroll"><table class="ft"><thead><tr><th>平台</th><th>卖出 %</th><th>买入 %</th><th>提现 %</th><th>最低费 / 元</th><th>加急 %</th><th>提现费进整元</th><th>已核对</th></tr></thead><tbody id="feeFields"></tbody></table></div>
+<p class="tiny">悠悠的公开费率标注存在差异。BUFF 为参考值。C5 按普通账户。ECO 预设交易费 0%，提现 1% 最低 0.2 元，取整方式请核对账单。提现费率为 0 时不计最低费。优惠额度、分笔费用及舍入差异可在登记时输入实际总额。</p>
+</article>
+<article><h2>卖出规则</h2><p class="muted">默认 72 把全部卖完，不设期限。程序自动区分正常退出、持续走弱、低于底线和卖后等待。仅提示，不自动挂售或接回。</p>
+<div class="fields three">
+<label>最终保留（把）<input id="foundation" type="number" min="0" max="72" required></label>
+<label>单次复核上限（把）<input id="batch" type="number" min="1" max="5" required></label>
+<label>风险线 · 净得（元）<input id="danger" type="number" min="368" step=".01" required></label>
+<label>首档净卖出（元）<input id="exitNet" type="number" min="368.01" step=".01" required></label>
+<label>第二档净卖出（元）<input id="sellNet" type="number" min="368.01" step=".01" required></label></div>
+<p class="tiny">按每把净得设定，连续两次有效来源更新才提示。风险线不会触发止损交易。所有线均为未回测的试算参数。</p>
+<details id="rollOptions"><summary>持续走弱时的备用滚仓</summary>
+<p class="tiny">无需提前选择模式。至少两家且超过半数有效平台在 15 至 45 分钟内，求购连续下调至少 3 次，累计跌幅至少 1%，最新最低在售未上移。已核费的最优渠道也要同步走弱，并连续两次满足净回款底线，才提示先卖后等。低于底线仅预警。</p>
+<p class="tiny">实际做了滚仓卖出才选择该类型。卖款可用、急跌解除、多家先止跌再回升且买回价差足够才复核接回。卖掉后可以一直不接。已登记的买回会按 7 天受限估算，可能延长清仓时间。</p>
+<div class="fields three">
+<label>滚仓上限，含保护期（把）<input id="limit" type="number" min="1" max="20" required></label>
+<label>每把目标差额（元）<input id="minGap" type="number" min=".01" step=".01" required></label>
+<label>每把预留费用（元）<input id="padding" type="number" min="0" step=".01" required></label>
+</div></details>
+</article>
+<div class="save between"><span class="muted">配置保存到本机，令牌只留在内存。</span><button class="primary" type="submit">保存设置</button></div>
+</form>
+</section>
+<footer><span>人民币计价 · 本机时间 · 仅监控，交易需自行确认</span><button class="link" id="quotesCSV">导出行情 CSV ↓</button></footer>
+</main>
+<dialog id="tradeDialog"><form id="tradeForm">
+<div class="between"><h2>登记已成交记录</h2><button type="button" class="close" aria-label="关闭">×</button></div>
+<p class="muted">只记真实成交。输入单价和数量后，可用账单实际总额覆盖估算。</p>
+<div class="fields">
+<label>交易类型<select id="kind"><option value="trim">减仓卖出 · 不接回</option><option id="rollOption" value="roll">备用滚仓卖出 · 等待买回</option><option value="buy">买回已卖出的部分</option></select></label>
+<label>交易平台<select id="market"><option value="yyyp">悠悠有品</option><option value="buff">网易 BUFF</option><option value="c5">C5GAME</option><option value="eco">ECO</option></select></label>
+<label>成交单价（元）<input type="number" id="price" step=".01" min=".01" max="100000" required></label>
+<label>已成交数量（把）<input type="number" id="num" min="1" max="72" required></label>
+</div>
+<label id="proceedsBox">本笔资金去向<select id="proceeds"><option value="1">按本批提现净额</option><option value="0">留在原平台余额</option></select></label>
+<label><span id="actualLabel">实际到账总额（元，可选）</span><input type="number" step=".01" min=".01" id="actual" placeholder="按整批填写，留空使用费率估算"></label>
+<label class="tick" id="readyBox"><input type="checkbox" id="ready">我已确认本批卖款可用于买回</label>
+<div class="well" id="tradePreview"></div>
+<button class="primary full" type="submit">仅保存到本机账本</button></form></dialog>
+<dialog id="manualDialog"><form id="manualForm"><div class="between"><h2>手动核对行情</h2><button class="close" type="button" aria-label="关闭">×</button></div>
+<p class="muted">请在设置中选择手动快照。可从火脉单品页按 Ctrl+A、Ctrl+C 后粘贴，或在下方填写平台价格。手动数据只试算，不自动提醒。</p>
+<label>火脉整页文字（有内容时优先）<textarea id="fpText" rows="4"></textarea></label>
+<div id="manualFields"></div>
+<button class="primary full" type="submit">读取快照</button></form></dialog>
+<dialog id="copyDialog"><div class="between"><h2>复制行情给我复核</h2><button type="button" aria-label="关闭" class="close">×</button></div>
+<p class="tiny">包含报价、受限库存、成本、费率和行动判断。没有密钥、账号和消息正文。只复制到本机剪贴板，由你自行粘贴发送。</p>
+<textarea rows="12" id="reviewText" readonly></textarea><button class="primary full" id="writeClip">复制这段文字</button>
+<p class="tiny" id="clipHint"></p></dialog><div role="status" id="toast" hidden></div>
+</body></html>
