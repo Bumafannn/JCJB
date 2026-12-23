@@ -1,6 +1,7 @@
 """Headless single-pass cloud monitor for JadeWatch (GitHub Actions / cron / Task Scheduler)."""
 import argparse
 import copy
+import datetime as dt
 from decimal import Decimal, ROUND_HALF_UP
 import json
 import os
@@ -9,13 +10,29 @@ import sys
 import time
 
 from decisions import decide
-from engine import DEFAULT, changes, evaluate, portfolio, validate
+from engine import DEFAULT, Bad, ceiling, changes, cn, evaluate, portfolio, trade, validate
 from feeds import LINK, PLATFORMS, FeedError, fetch
 from notify import build_alert_message, format_quote_lines, parse_bark_input, push_bark
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_CONFIG = ROOT / "cloud_config.json"
 DEFAULT_STATE = ROOT / "data" / "cloud_state.json"
+DEFAULT_TRADES_FILE = ROOT / "trades.json"
+
+KIND_ALIAS = {
+    "trim": "trim", "减仓": "trim", "减仓卖出": "trim",
+    "roll": "roll", "滚仓": "roll", "滚仓卖出": "roll",
+    "滚仓卖出（钱未到账）": "roll", "滚仓卖出（钱已可用）": "roll",
+    "settle": "settle", "到账": "settle", "确认到账": "settle", "确认卖款已到账": "settle",
+    "buy": "buy", "买回": "buy", "接回": "buy", "滚仓买回": "buy",
+    "finish": "finish", "转减仓": "finish", "放弃接回": "finish", "放弃接回，转为减仓": "finish",
+}
+MARKET_ALIAS = {
+    "yyyp": "yyyp", "悠悠": "yyyp", "悠悠有品": "yyyp",
+    "buff": "buff", "网易buff": "buff", "网易 buff": "buff",
+    "c5": "c5", "c5game": "c5",
+    "eco": "eco", "ecosteam": "eco",
+}
 
 
 def to_int100(value):
@@ -98,6 +115,11 @@ def load_cloud_config(path):
             target["confirmed"] = bool(item["confirmed"])
 
     cfg = validate(cfg)
+    raw_trades = raw.get("trades") or []
+    if not raw_trades and DEFAULT_TRADES_FILE.is_file():
+        loaded = json.loads(DEFAULT_TRADES_FILE.read_text("utf-8"))
+        if isinstance(loaded, list):
+            raw_trades = loaded
     opts = {
         "alert_cooldown": max(60, int(raw.get("alert_cooldown_minutes", 60)) * 60),
         "risk_cooldown": max(60, int(raw.get("risk_cooldown_minutes", 240)) * 60),
@@ -105,8 +127,60 @@ def load_cloud_config(path):
         "notify_on_fetch_error": bool(raw.get("notify_on_fetch_error", True)),
         "quiet_hours": str(raw.get("quiet_hours", "") or "").strip(),
         "tz_offset": int(raw.get("timezone_offset_hours", 8)),
+        "raw_trades": raw_trades,
     }
     return cfg, opts
+
+
+def parse_trade_time(value, tz_offset, fallback):
+    if value is None or value == "":
+        return int(fallback)
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value).strip().replace("/", "-")
+    if text.isdigit():
+        return int(text)
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    parsed = dt.datetime.fromisoformat(text)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone(dt.timedelta(hours=tz_offset)))
+    return int(parsed.timestamp())
+
+
+def build_events(raw_trades, cfg, tz_offset, now):
+    """Replay user-recorded cloud trades through engine.trade() for exact portfolio/roll state."""
+    events = []
+    if not raw_trades:
+        return events
+    if not isinstance(raw_trades, list):
+        raise ValueError("trades 必须是数组")
+    for idx, item in enumerate(raw_trades, 1):
+        if not isinstance(item, dict):
+            raise ValueError(f"trades 第 {idx} 条必须是 JSON 对象")
+        raw_kind = str(item.get("kind") or "").strip().lower()
+        kind = KIND_ALIAS.get(raw_kind, KIND_ALIAS.get(str(item.get("kind") or "").strip(), ""))
+        if not kind:
+            raise ValueError(f"trades 第 {idx} 条 kind 无效: {item.get('kind')}")
+        t = parse_trade_time(item.get("time", item.get("t")), tz_offset, now)
+        args = {"kind": kind}
+        if kind in ("trim", "roll", "buy"):
+            raw_m = str(item.get("market") or "").strip()
+            market = MARKET_ALIAS.get(raw_m.lower(), MARKET_ALIAS.get(raw_m, ""))
+            args["market"] = market
+            args["price"] = str(item["price"])
+            args["n"] = int(item["n"])
+            if item.get("actual") not in (None, ""):
+                args["actual"] = str(item["actual"])
+            if "cashout" in item:
+                args["cashout"] = bool(item["cashout"])
+            if kind == "roll":
+                args["explicitRoll"] = True
+                args["ready"] = bool(item.get("ready", False))
+        pos = portfolio(events, t, cfg)
+        rec = trade(args, pos, cfg, t)
+        events.append(rec)
+    return events
 
 
 def in_quiet_hours(now, quiet_hours, tz_offset):
@@ -231,15 +305,19 @@ def run_once(cfg, opts, state_path, bark_key, bark_server="", test_push=False, d
     state["last_success"] = now
 
     # 4. Evaluate with JadeWatch's core engine & decision rules
-    pos = portfolio([], now, cfg)
-    active_cfg = {**cfg, "rollMode": False}
+    events = build_events(opts.get("raw_trades"), cfg, opts["tz_offset"], now)
+    pos = portfolio(events, now, cfg)
+    active_cfg = {**cfg, "rollMode": bool(pos["open"])}
     ev = evaluate(active_cfg, pos, qs, now, prev, "", False)
     recent_history = [(t, q) for t, q in reversed(history) if t >= now - 4 * 3600 or abs(now - t - 86400) <= 900]
     ev["trend"] = changes(cfg, qs, now, recent_history)
-    advice = decide(cfg, pos, qs, now, recent_history, ev, "", False, 0)
+    filled = next((e["t"] for e in reversed(events) if e["kind"] in ("trim", "roll", "buy", "finish")), 0)
+    advice = decide(cfg, pos, qs, now, recent_history, ev, "", False, filled)
     ev["advice"] = advice
     k = advice.get("market")
     for market, row in ev["projections"].items():
+        if row["code"] == "buy" and (advice["kind"] != "rebuy" or k != market):
+            row.update(code="watch", label="仅价差达标")
         if row["code"] == "sell":
             row["label"] = "达到首档"
         if market == k and advice["kind"] == "roll":
@@ -248,6 +326,7 @@ def run_once(cfg, opts, state_path, bark_key, bark_server="", test_push=False, d
             row.update(code="buy", label="接回复核")
 
     quote_block = format_quote_lines(qs, ev)
+    print(f"[status] 持仓: 剩余 {pos['qty']} 把 (可售 {pos['sellable']} / 保护期 {pos['locked']} / 待接回 {pos['open']['left'] if pos['open'] else 0})")
     print(f"[status] 策略判断: {advice['title']} ({advice['kind']}, alert={advice['alert']})")
     print(f"[status] 说明: {advice['why']}")
     if quote_block:
@@ -259,7 +338,11 @@ def run_once(cfg, opts, state_path, bark_key, bark_server="", test_push=False, d
         if not bark_key:
             print("[test] 未配置 BARK_KEY，无法发送测试推送。")
             return 1
-        body = f"云端自动抓取与推送链路正常！\n当前判断：{advice['title']}\n{quote_block}"
+        pos_line = f"当前持仓：剩余 {pos['qty']} 把（可售 {pos['sellable']} 把）"
+        if pos["open"]:
+            o = pos["open"]
+            pos_line += f" · 待接回 {o['left']} 把（{PLATFORMS[o['market']]}，{'资金可用' if o['ready'] else '待到账'}）"
+        body = f"云端自动抓取与推送链路正常！\n{pos_line}\n当前判断：{advice['title']}\n{quote_block}"
         ok, perr = push_bark(bark_key, body, title="璞玉监控 · 云端测试推送", url=LINK, level="active", server_url=bark_server)
         print(f"[test] Bark 测试推送: {'成功' if ok else '失败: ' + perr}")
         return 0 if ok else 1
@@ -271,7 +354,7 @@ def run_once(cfg, opts, state_path, bark_key, bark_server="", test_push=False, d
         return 0
 
     m = advice.get("market")
-    key = str((advice["kind"], m, 0, pos["qty"]))
+    key = str((advice["kind"], m, pos["open"]["time"] if pos["open"] else 0, pos["qty"]))
     seen = dict(state.get("seen") or {})
     if advice["kind"] == "risk":
         delay = opts["risk_cooldown"]
@@ -311,10 +394,88 @@ def run_once(cfg, opts, state_path, bark_key, bark_server="", test_push=False, d
     return 0
 
 
+def record_trade_from_env(cfg, opts, trades_path, bark_key, bark_server=""):
+    """Append or undo a trade in trades.json using form inputs from GitHub Actions."""
+    now = int(time.time())
+    tz = dt.timezone(dt.timedelta(hours=opts["tz_offset"]))
+    now_str = dt.datetime.fromtimestamp(now, tz).strftime("%Y-%m-%d %H:%M:%S")
+    action = os.environ.get("RECORD_ACTION", "").strip()
+    market_in = os.environ.get("RECORD_MARKET", "").strip()
+    price_in = os.environ.get("RECORD_PRICE", "").strip()
+    qty_in = os.environ.get("RECORD_QTY", "").strip()
+    actual_in = os.environ.get("RECORD_ACTUAL", "").strip()
+    cashout_in = os.environ.get("RECORD_CASHOUT", "true").strip().lower() in ("true", "1", "yes")
+
+    existing = []
+    if trades_path.is_file():
+        loaded = json.loads(trades_path.read_text("utf-8"))
+        if isinstance(loaded, list):
+            existing = loaded
+
+    try:
+        if action in ("undo", "撤销最后一笔"):
+            if not existing:
+                raise Bad("目前没有可撤销的成交记录")
+            removed = existing.pop()
+            events = build_events(existing, cfg, opts["tz_offset"], now)
+            summary = f"已撤销最后一笔记录（{removed.get('kind', '')}）"
+        else:
+            kind = KIND_ALIAS.get(action.lower(), KIND_ALIAS.get(action, ""))
+            if not kind:
+                raise Bad(f"未识别的操作类型：{action}")
+            entry = {"kind": kind, "time": now_str}
+            if kind in ("trim", "roll", "buy"):
+                market = MARKET_ALIAS.get(market_in.lower(), MARKET_ALIAS.get(market_in, ""))
+                if not market:
+                    raise Bad("请选择正确的交易平台")
+                if not price_in:
+                    raise Bad("请填写成交单价（元）")
+                if not qty_in or not qty_in.isdigit() or int(qty_in) <= 0:
+                    raise Bad("请填写正整数成交把数")
+                entry["market"] = market
+                entry["price"] = price_in
+                entry["n"] = int(qty_in)
+                entry["cashout"] = cashout_in
+                if actual_in:
+                    entry["actual"] = actual_in
+                if kind == "roll":
+                    entry["ready"] = ("已可用" in action)
+            new_list = existing + [entry]
+            events = build_events(new_list, cfg, opts["tz_offset"], now)
+            existing = new_list
+            labels = {"trim": "减仓卖出", "roll": "滚仓卖出", "settle": "确认卖款已到账", "buy": "滚仓买回", "finish": "放弃接回转减仓"}
+            if kind in ("trim", "roll", "buy"):
+                summary = f"已登记：{PLATFORMS[entry['market']]} {labels[kind]} {entry['n']} 把 × ¥{entry['price']}"
+            else:
+                summary = f"已登记：{labels[kind]}"
+
+        trades_path.write_text(json.dumps(existing, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        pos = portfolio(events, now, cfg)
+        lines = [summary, f"当前剩余持仓：{pos['qty']} 把（可售 {pos['sellable']} 把，保护期 {pos['locked']} 把）"]
+        if pos["open"]:
+            o = pos["open"]
+            cap = ceiling(o["net"], o["n"], cfg["fees"][o["market"]], cfg)
+            status = "资金已可用，开始盯接回" if o["ready"] else "卖款待到账（到账后再点「确认卖款已到账」）"
+            lines.append(f"待接回：{PLATFORMS[o['market']]} {o['left']} 把 · {status} · 原平台接回上限 {cn(cap)}")
+        msg = "\n".join(lines)
+        print("[record] " + msg)
+        if bark_key:
+            push_bark(bark_key, msg, title="璞玉记账 · 登记成功", url="", level="active", server_url=bark_server)
+        return 0
+    except (Bad, ValueError, KeyError) as exc:
+        err = f"登记未成功：{exc}"
+        print("[record] " + err)
+        if bark_key:
+            push_bark(bark_key, err, title="璞玉记账 · 登记失败", url="", level="active", server_url=bark_server)
+        return 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="JadeWatch 云端单次巡检与 Bark 推送")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="配置文件路径")
     parser.add_argument("--state", default=str(DEFAULT_STATE), help="状态缓存文件路径")
+    parser.add_argument("--trades-file", default=str(DEFAULT_TRADES_FILE), help="成交记录文件路径")
+    parser.add_argument("--record", action="store_true", help="从环境变量读取表单并登记/撤销一笔成交")
     parser.add_argument("--test", action="store_true", help="抓取实时行情并强制发送一条 Bark 测试推送")
     parser.add_argument("--status", action="store_true", help="仅抓取并打印行情与判断，不发送推送")
     parser.add_argument("--bark-key", default="", help="手动指定 Bark 设备 Key（默认读取 BARK_KEY 环境变量）")
@@ -329,6 +490,10 @@ def main():
             raw_bark = local_key.read_text("utf-8").strip()
     bark_key, parsed_srv = parse_bark_input(raw_bark)
     bark_server = (args.bark_server or parsed_srv or os.environ.get("BARK_SERVER", "")).strip()
+
+    if args.record:
+        code = record_trade_from_env(cfg, opts, Path(args.trades_file), bark_key=bark_key, bark_server=bark_server)
+        sys.exit(code)
 
     code = run_once(
         cfg,

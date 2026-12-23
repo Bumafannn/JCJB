@@ -33,10 +33,12 @@ def parse_bark_input(raw):
 
 
 def format_quote_lines(quotes, ev):
-    """Build compact per-platform quote & net-proceeds lines ordered by current ranking."""
+    """Build compact per-platform quote & net-proceeds (or rebuy cost) lines ordered by ranking."""
+    buying = bool(ev.get("buying"))
     mode = "提现净得" if ev.get("draw", True) else "余额净得"
     batch = ev.get("batch") or 1
-    lines = [f"【四平台实时报价 · {mode}(按{batch}把)】"]
+    header = f"【待接回监控 · 含费买回价(按{batch}把)】" if buying else f"【四平台实时报价 · {mode}(按{batch}把)】"
+    lines = [header]
     ranked = ev.get("ranked") or list(PLATFORMS)
     projs = ev.get("projections") or {}
     any_valid = False
@@ -51,9 +53,18 @@ def format_quote_lines(quotes, ev):
         any_valid = True
         bid = cn(q["bid"])
         ask = cn(q["ask"])
-        net = cn(row["bidNet"])
-        tag = f" ({row['label']})" if row.get("code") in ("sell", "strong", "roll", "buy", "risk") else ""
-        lines.append(f"{name}: 买{bid} / 卖{ask} → 净{net}{tag}")
+        if buying:
+            if not row.get("eligible", True):
+                lines.append(f"{name}: 卖{ask} (限原平台余额)")
+                continue
+            unit_buy = cn(row["buy"] // max(1, row.get("sample") or 1)) if row.get("buy") is not None else ask
+            cap = f" / 上限{cn(row['cap'])}" if row.get("cap") is not None else ""
+            tag = f" ({row['label']})" if row.get("code") in ("buy", "risk") else ""
+            lines.append(f"{name}: 买{bid} / 卖{ask} → 含费{unit_buy}{cap}{tag}")
+        else:
+            net = cn(row["bidNet"])
+            tag = f" ({row['label']})" if row.get("code") in ("sell", "strong", "roll", "buy", "risk") else ""
+            lines.append(f"{name}: 买{bid} / 卖{ask} → 净{net}{tag}")
     if not any_valid:
         return ""
     trend = ev.get("trend") or {}
