@@ -1,0 +1,87 @@
+name: 登记实际成交（手机点选）
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: '操作类型'
+        required: true
+        type: choice
+        options:
+          - '减仓卖出'
+          - '滚仓卖出（钱未到账）'
+          - '滚仓卖出（钱已可用）'
+          - '确认卖款已到账'
+          - '滚仓买回'
+          - '放弃接回，转为减仓'
+          - '撤销最后一笔'
+      market:
+        description: '交易平台（确认到账/转减仓/撤销可忽略）'
+        required: false
+        default: 'ECO'
+        type: choice
+        options:
+          - 'ECO'
+          - '悠悠有品'
+          - '网易BUFF'
+          - 'C5GAME'
+      price:
+        description: '成交单价（元，如 385；确认到账/转减仓/撤销留空）'
+        required: false
+        default: ''
+        type: string
+      qty:
+        description: '成交把数（确认到账/转减仓/撤销可忽略）'
+        required: false
+        default: '3'
+        type: string
+      cashout:
+        description: '资金提现（勾选=提现可跨平台接回，不勾=留原平台余额）'
+        required: false
+        default: true
+        type: boolean
+      actual:
+        description: '整批实际到账/实付总额（元，留空则按费率自动估算）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Record trade and notify Bark
+        env:
+          BARK_KEY: ${{ secrets.BARK_KEY }}
+          BARK_SERVER: ${{ secrets.BARK_SERVER }}
+          JADE_CONFIG_JSON: ${{ secrets.JADE_CONFIG_JSON }}
+          RECORD_ACTION: ${{ inputs.action }}
+          RECORD_MARKET: ${{ inputs.market }}
+          RECORD_PRICE: ${{ inputs.price }}
+          RECORD_QTY: ${{ inputs.qty }}
+          RECORD_CASHOUT: ${{ inputs.cashout }}
+          RECORD_ACTUAL: ${{ inputs.actual }}
+          PYTHONUTF8: '1'
+        run: python3 cloud_check.py --record
+
+      - name: Save trades.json to repository
+        run: |
+          git config user.name "JadeWatch Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add trades.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Record trade via workflow form"
+            git push
+          fi
