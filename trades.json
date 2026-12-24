@@ -7,5 +7,13 @@
     "n": 2,
     "cashout": true,
     "actual": "405.9"
+  },
+  {
+    "kind": "trim",
+    "time": "2026-12-25 03:51:21",
+    "market": "eco",
+    "price": "420",
+    "n": 3,
+    "cashout": true
   }
 ]
