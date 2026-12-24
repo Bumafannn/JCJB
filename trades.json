@@ -1,0 +1,11 @@
+[
+  {
+    "kind": "trim",
+    "time": "2026-12-25 03:36:41",
+    "market": "eco",
+    "price": "410",
+    "n": 2,
+    "cashout": true,
+    "actual": "405.9"
+  }
+]
